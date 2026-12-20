@@ -531,3 +531,41 @@ window.addEventListener('resize', () => {
   camera.updateProjectionMatrix();
   renderer.setSize(window.innerWidth, window.innerHeight);
 });
+
+let archivePending = false;
+const archiveGrid = document.getElementById('archive-grid');
+const archiveStatus = document.getElementById('archive-status');
+const archiveRetry = document.getElementById('archive-retry');
+async function showArchive() {
+  if (archivePending || archiveGrid.childElementCount) return;
+  archivePending = true;
+  archiveRetry.hidden = true;
+  archiveStatus.textContent = 'Checking the NASA Exoplanet Archive…';
+  try {
+    const response = await fetch('/api/discoveries', {signal: AbortSignal.timeout(12000)});
+    if (!response.ok) throw new Error();
+    const rows = await response.json();
+    if (!Array.isArray(rows) || !rows.length) throw new Error();
+    const cards = rows.map(row => {
+      const card = document.createElement('article');
+      card.className = 'exo-card';
+      const title = document.createElement('h3');
+      title.textContent = row.pl_name;
+      const description = document.createElement('p');
+      description.className = 'exo-host';
+      description.textContent = [row.hostname, row.discoverymethod, row.disc_year].filter(Boolean).join(' · ');
+      card.append(title, description);
+      return card;
+    });
+    archiveGrid.replaceChildren(...cards);
+    archiveStatus.textContent = 'NASA Exoplanet Archive · sorted by discovery year, then planet name';
+  } catch {
+    archiveStatus.textContent = 'The archive is unavailable. The planet profiles below are still available.';
+    archiveRetry.hidden = false;
+  } finally {
+    archivePending = false;
+  }
+}
+document.getElementById('tab-exo').addEventListener('click', showArchive);
+archiveRetry.addEventListener('click', showArchive);
+if (!exoView.hidden) showArchive();
